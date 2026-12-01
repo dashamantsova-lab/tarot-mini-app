@@ -640,6 +640,7 @@
     </div>
   </div>
 
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     // ====== НАСТРОЙКИ ======
     const BACK_IMAGE = "assets/back.jpg";
@@ -1065,18 +1066,29 @@
 
     // ====== FULLSCREEN / EXPAND ======
     function tryExpandFullscreen(){
-      try{
-        if(window.Telegram && window.Telegram.WebApp){
-          window.Telegram.WebApp.ready();
-          window.Telegram.WebApp.expand();
-        }
-      }catch(e){}
+      const webApp = window.Telegram?.WebApp;
+      if(!webApp) return;
 
-      try{
-        const el = document.documentElement;
-        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-        if(req) req.call(el);
-      }catch(e){}
+      try { webApp.ready(); } catch(e) {}
+
+      // Expand the Telegram sheet, then request Telegram-native fullscreen.
+      // Browser document.requestFullscreen() is not reliable inside iOS Telegram.
+      try { webApp.expand(); } catch(e) {}
+
+      try {
+        if (typeof webApp.requestFullscreen === "function") {
+          webApp.requestFullscreen();
+        }
+      } catch(e) {
+        // Older Telegram clients still keep the expanded view above.
+      }
+
+      // Match the translucent native header to the app background if supported.
+      try {
+        if(typeof webApp.setHeaderColor === "function"){
+          webApp.setHeaderColor("#2b1670");
+        }
+      } catch(e) {}
     }
 
     // ====== EVENTS ======
