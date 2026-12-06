@@ -53,7 +53,11 @@
       flex-direction:column;
       align-items:center;
       justify-content:flex-start;
-      padding: 14px 14px 18px;
+      padding:
+        calc(14px + max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + max(var(--tg-content-safe-area-inset-top, 0px), var(--telegram-header-fallback, 0px)))
+        calc(14px + max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)) + var(--tg-content-safe-area-inset-right, 0px))
+        calc(18px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px))
+        calc(14px + max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px)) + var(--tg-content-safe-area-inset-left, 0px));
       gap: 12px;
       position: relative;
     }
@@ -72,6 +76,9 @@
       display: flex;
       flex-direction: column;
     }
+
+    /* Keep content below native controls while fullscreen insets arrive. */
+    .telegram-fullscreen{ --telegram-header-fallback: 56px; }
 
     /* ===== Wheel screen ===== */
     .wheelWrap{
@@ -257,6 +264,7 @@
     /* ===== Text screen (fit to content & centered) ===== */
     .textWrap{
       height:100%;
+      min-height:0;
       display:flex;
       flex-direction:column;
       align-items:center;
@@ -283,6 +291,8 @@
       font-weight: 900;
       margin: 0;
       letter-spacing: .2px;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
     }
 
     .textPanel{
@@ -300,7 +310,8 @@
 
       /* IMPORTANT: fit to content (no empty space), still scroll if huge */
       flex: 0 1 auto;
-      max-height: calc(100vh - 250px);
+      min-height: 0;
+      max-height: 100%;
       overflow-y: auto;
 
       scrollbar-width: thin;
@@ -480,7 +491,7 @@
 
       .btnPrimary, .btnSecondary, .btnGhost{ font-size: 15px; padding: 15px 16px; }
       .headingBig{ font-size: 22px; }
-      .textPanel { font-size: 14px; max-height: calc(100vh - 240px); }
+      .textPanel { font-size: 14px; }
       .pickedWrap{ padding-top: 62px; }
 
       .modalTitle{ font-size: 17px; }
@@ -588,7 +599,7 @@
         <div class="textPanel" id="textPanel"></div>
 
         <div class="bottomBtns">
-          <button class="btnSecondary" id="btnSend">Отправить в чат</button>
+          <button class="btnSecondary" id="btnSend">Назад в бот</button>
           <button class="btnGhost" id="btnFull">Хочу полный расклад!</button>
         </div>
       </div>
@@ -1014,29 +1025,10 @@
       }, 180);
     }
 
-    // ====== ОТПРАВКА В БОТ ======
-    function sendToChat(){
-      if(!state.picked) return;
-
-      const payload = {
-        type: "card_day",
-        card: state.picked.name,
-        sphere: state.picked.sphere,
-        text: state.picked.long,
-        date: todayKey()
-      };
-
-      const dataStr = JSON.stringify(payload);
-
-      if(window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.sendData === "function"){
-        window.Telegram.WebApp.sendData(dataStr);
-        try{ window.Telegram.WebApp.close(); }catch(e){}
-        return;
-      }
-
-      navigator.clipboard?.writeText(state.picked.long)
-        .then(() => alert("Текст скопирован. Можно вставить в чат 🙂"))
-        .catch(() => alert("Не удалось скопировать."));
+    // Close the Mini App in place: no payload, bot link or /start command.
+    function returnToBot(){
+      const webApp = window.Telegram?.WebApp;
+      if(typeof webApp?.close === "function") webApp.close();
     }
 
     // ====== MODAL LOGIC: "Полный расклад" ======
@@ -1069,6 +1061,16 @@
       const webApp = window.Telegram?.WebApp;
       if(!webApp) return;
 
+      const syncFullscreenInsets = () => {
+        document.documentElement.classList.toggle("telegram-fullscreen", !!webApp.isFullscreen);
+      };
+      syncFullscreenInsets();
+      if(typeof webApp.onEvent === "function"){
+        webApp.onEvent("fullscreenChanged", syncFullscreenInsets);
+        webApp.onEvent("safeAreaChanged", syncFullscreenInsets);
+        webApp.onEvent("contentSafeAreaChanged", syncFullscreenInsets);
+      }
+
       try { webApp.ready(); } catch(e) {}
 
       // Expand the Telegram sheet, then request Telegram-native fullscreen.
@@ -1078,6 +1080,7 @@
       try {
         if (typeof webApp.requestFullscreen === "function") {
           webApp.requestFullscreen();
+          syncFullscreenInsets();
         }
       } catch(e) {
         // Older Telegram clients still keep the expanded view above.
@@ -1096,12 +1099,12 @@
       if(!state.picked) return;
       showScreen("screenText");
       $("btnSend").style.display = "";
-      $("btnSend").textContent = "Отправить в чат";
+      $("btnSend").textContent = "Назад в бот";
       $("btnFull").textContent = "Хочу полный расклад!";
       $("textPanel").scrollTop = 0;
     });
 
-    $("btnSend").addEventListener("click", sendToChat);
+    $("btnSend").addEventListener("click", returnToBot);
 
     // ✅ теперь btnFull открывает модалку
     $("btnFull").addEventListener("click", openFullModal);
@@ -1137,3 +1140,4 @@
   </script>
 </body>
 </html>
+
